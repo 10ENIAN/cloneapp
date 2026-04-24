@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceForge — AI Voice Cloning</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Reset & Variables ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0a0a0f;
+      --surface:  #12121a;
+      --panel:    #1a1a28;
+      --border:   #2a2a40;
+      --accent:   #7c5cfc;
+      --accent2:  #fc5ca0;
+      --text:     #e8e8f0;
+      --muted:    #7070a0;
+      --success:  #5cfca0;
+      --error:    #fc5c5c;
+      --radius:   14px;
+      --font-ui:  'Syne', sans-serif;
+      --font-mono:'DM Mono', monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Background grid ───────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(124,92,252,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124,92,252,.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ── Glowing orbs ──────────────────────────────────────────── */
+    .orb {
+      position: fixed; border-radius: 50%;
+      filter: blur(120px); pointer-events: none; z-index: 0;
+    }
+    .orb-1 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(124,92,252,.25) 0%, transparent 70%);
+      top: -150px; left: -150px;
+      animation: drift 18s ease-in-out infinite alternate;
+    }
+    .orb-2 {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(252,92,160,.18) 0%, transparent 70%);
+      bottom: -100px; right: -100px;
+      animation: drift 22s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes drift {
+      from { transform: translate(0, 0); }
+      to   { transform: translate(60px, 40px); }
+    }
+
+    /* ── Layout ────────────────────────────────────────────────── */
+    .wrapper {
+      position: relative; z-index: 1;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── Header ────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 52px;
+    }
+    .logo-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(124,92,252,.12);
+      border: 1px solid rgba(124,92,252,.3);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 11px; font-weight: 600;
+      letter-spacing: .12em; text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 20px;
+    }
+    .logo-badge .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: .4; transform: scale(.7); }
+    }
+    h1 {
+      font-size: clamp(2.2rem, 6vw, 3.4rem);
+      font-weight: 800;
+      letter-spacing: -.03em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #e8e8f0 0%, var(--accent) 50%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 14px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: .95rem;
+      font-weight: 400;
+      font-family: var(--font-mono);
+      letter-spacing: .02em;
+    }
+
+    /* ── Steps ─────────────────────────────────────────────────── */
+    .steps {
+      display: flex;
+      gap: 0;
+      margin-bottom: 36px;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .step {
+      flex: 1;
+      padding: 14px 12px;
+      text-align: center;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      transition: color .3s, background .3s;
+      position: relative;
+    }
+    .step:last-child { border-right: none; }
+    .step.active {
+      color: var(--text);
+      background: var(--panel);
+    }
+    .step.done {
+      color: var(--success);
+      background: rgba(92,252,160,.05);
+    }
+    .step .num {
+      display: block;
+      font-size: 1.3rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Card ───────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      margin-bottom: 20px;
+      transition: border-color .3s;
+    }
+    .card:hover { border-color: rgba(124,92,252,.35); }
+    .card-title {
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title::after {
+      content: '';
+      flex: 1; height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+
+    /* ── Upload zone ────────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .25s, background .25s;
+      position: relative;
+    }
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(124,92,252,.06);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon {
+      font-size: 2.4rem;
+      margin-bottom: 10px;
+      display: block;
+      filter: grayscale(.4);
+    }
+    .drop-label {
+      font-size: .9rem; color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .drop-label strong { color: var(--text); }
+    .file-info {
+      display: none;
+      margin-top: 16px;
+      background: rgba(92,252,160,.08);
+      border: 1px solid rgba(92,252,160,.25);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: .82rem;
+      color: var(--success);
+      font-family: var(--font-mono);
+      align-items: center; gap: 10px;
+    }
+    .file-info.visible { display: flex; }
+
+    /* ── Record button ─────────────────────────────────────────── */
+    .record-row {
+      display: flex; align-items: center; gap: 12px;
+      margin-top: 18px;
+    }
+    .record-row span {
+      font-size: .75rem; color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Buttons ────────────────────────────────────────────────── */
+    button {
+      font-family: var(--font-ui);
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: transform .15s, opacity .15s, box-shadow .15s;
+    }
+    button:active { transform: scale(.97); }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      padding: 14px 32px;
+      border-radius: 10px;
+      font-size: .95rem;
+      letter-spacing: .03em;
+      box-shadow: 0 4px 24px rgba(124,92,252,.35);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 6px 32px rgba(124,92,252,.55);
+      transform: translateY(-2px);
+    }
+
+    .btn-record {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: .82rem;
+    }
+    .btn-record:hover:not(:disabled) {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+    .btn-record.recording {
+      border-color: var(--error);
+      color: var(--error);
+      animation: rec-blink 1s ease-in-out infinite;
+    }
+    @keyframes rec-blink {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(252,92,92,.5); }
+      50%       { box-shadow: 0 0 0 6px rgba(252,92,92,0); }
+    }
+
+    .btn-download {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(92,252,160,.1);
+      border: 1px solid rgba(92,252,160,.3);
+      color: var(--success);
+      padding: 10px 24px;
+      border-radius: 8px;
+      font-size: .85rem;
+      text-decoration: none;
+    }
+    .btn-download:hover {
+      background: rgba(92,252,160,.18);
+      border-color: rgba(92,252,160,.6);
+    }
+
+    /* ── Textarea ───────────────────────────────────────────────── */
+    textarea {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: .9rem;
+      padding: 16px;
+      resize: vertical;
+      min-height: 110px;
+      outline: none;
+      transition: border-color .2s;
+      line-height: 1.6;
+    }
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+    .char-count {
+      font-size: .72rem;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      text-align: right;
+      margin-top: 6px;
+    }
+    .char-count.warn { color: var(--error); }
+
+    /* ── Generate row ───────────────────────────────────────────── */
+    .generate-row {
+      display: flex; align-items: center; gap: 16px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    /* ── Loader ─────────────────────────────────────────────────── */
+    .loader {
+      display: none;
+      align-items: center; gap: 12px;
+      font-size: .82rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .loader.visible { display: flex; }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Audio result ───────────────────────────────────────────── */
+    .result-card {
+      display: none;
+      background: var(--panel);
+      border: 1px solid rgba(92,252,160,.25);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 20px;
+    }
+    .result-card.visible { display: block; }
+    .result-header {
+      font-size: .75rem; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+      color: var(--success); margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    audio {
+      width: 100%;
+      margin-bottom: 16px;
+      border-radius: 8px;
+      accent-color: var(--accent);
+    }
+    .result-actions {
+      display: flex; gap: 12px; flex-wrap: wrap;
+    }
+
+    /* ── Error / info toast ─────────────────────────────────────── */
+    .toast {
+      display: none;
+      align-items: center; gap: 10px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      font-size: .83rem;
+      font-family: var(--font-mono);
+      margin-bottom: 16px;
+    }
+    .toast.visible { display: flex; }
+    .toast.error {
+      background: rgba(252,92,92,.1);
+      border: 1px solid rgba(252,92,92,.35);
+      color: var(--error);
+    }
+    .toast.info {
+      background: rgba(124,92,252,.1);
+      border: 1px solid rgba(124,92,252,.3);
+      color: var(--accent);
+    }
+
+    /* ── Waveform animation ─────────────────────────────────────── */
+    .wave-bars {
+      display: none; align-items: flex-end;
+      gap: 3px; height: 24px;
+    }
+    .wave-bars.visible { display: flex; }
+    .wave-bars span {
+      display: block; width: 3px;
+      background: var(--accent2);
+      border-radius: 2px;
+      animation: wave-bounce .8s ease-in-out infinite;
+    }
+    .wave-bars span:nth-child(1){ height: 40%; animation-delay: 0s; }
+    .wave-bars span:nth-child(2){ height: 80%; animation-delay: .1s; }
+    .wave-bars span:nth-child(3){ height: 60%; animation-delay: .2s; }
+    .wave-bars span:nth-child(4){ height: 100%;animation-delay: .15s;}
+    .wave-bars span:nth-child(5){ height: 55%; animation-delay: .05s;}
+    .wave-bars span:nth-child(6){ height: 75%; animation-delay: .25s;}
+    @keyframes wave-bounce {
+      0%, 100% { transform: scaleY(1); }
+      50%       { transform: scaleY(.3); }
+    }
+
+    /* ── Footer ─────────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      margin-top: 48px;
+      font-size: .72rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      letter-spacing: .05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <div class="wrapper">
+    <!-- Header -->
+    <header>
+      <div class="logo-badge"><span class="dot"></span> AI Voice Cloning</div>
+      <h1>VoiceForge</h1>
+      <p class="subtitle">Upload a voice → type text → hear it cloned.</p>
+    </header>
+
+    <!-- Step indicator -->
+    <div class="steps">
+      <div class="step active" id="step1"><span class="num">01</span>Sample</div>
+      <div class="step" id="step2"><span class="num">02</span>Script</div>
+      <div class="step" id="step3"><span class="num">03</span>Clone</div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast">
+      <span id="toast-icon">⚠</span>
+      <span id="toast-msg"></span>
+    </div>
+
+    <!-- Card 1 – Upload voice -->
+    <div class="card">
+      <div class="card-title">01 · Voice Sample</div>
+
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="voiceFile" accept=".wav,.mp3,.ogg,.flac" />
+        <span class="drop-icon">🎙️</span>
+        <div class="drop-label">
+          <strong>Drop a voice file</strong> or click to browse<br />
+          WAV · MP3 · OGG · FLAC &nbsp;|&nbsp; 10–30 seconds recommended
+        </div>
+      </div>
+
+      <div class="file-info" id="fileInfo">
+        <span>✓</span>
+        <span id="fileInfoText">file.wav loaded</span>
+      </div>
+
+      <div class="record-row">
+        <button class="btn-record" id="recordBtn">
+          <span id="recordDot">⏺</span>
+          <span id="recordLabel">Record from mic</span>
+        </button>
+        <span id="recordTimer" style="display:none">●&nbsp;<span id="recSeconds">0</span>s</span>
+        <span>or drop/upload a file above</span>
+      </div>
+    </div>
+
+    <!-- Card 2 – Text input -->
+    <div class="card">
+      <div class="card-title">02 · Text to Speak</div>
+      <textarea
+        id="textInput"
+        placeholder="Type or paste the text you want spoken in the cloned voice …"
+        maxlength="1000"
+      ></textarea>
+      <div class="char-count" id="charCount">0 / 1000</div>
+    </div>
+
+    <!-- Generate row -->
+    <div class="generate-row">
+      <button class="btn-primary" id="generateBtn" disabled>
+        ✦ &nbsp;Generate Voice
+      </button>
+      <div class="loader" id="loader">
+        <div class="spinner"></div>
+        <span id="loaderMsg">Cloning voice …</span>
+        <div class="wave-bars visible">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="result-card" id="resultCard">
+      <div class="result-header">✓ &nbsp;Voice Generated</div>
+      <audio id="audioPlayer" controls></audio>
+      <div class="result-actions">
+        <a class="btn-download" id="downloadBtn" href="#" download>
+          ⬇ &nbsp;Download WAV
+        </a>
+        <button class="btn-record" onclick="resetAll()">↺ &nbsp;Start Over</button>
+      </div>
+    </div>
+
+    <footer>VoiceForge · Powered by Coqui TTS (YourTTS) · Runs on CPU</footer>
+  </div>
+
+  <script>
+    // ── State ───────────────────────────────────────────────────────
+    let uploadedVoicePath = null;
+    let mediaRecorder     = null;
+    let recordedChunks    = [];
+    let recInterval       = null;
+    let recSeconds        = 0;
+
+    // ── Element refs ───────────────────────────────────────────────
+    const voiceFile    = document.getElementById('voiceFile');
+    const dropZone     = document.getElementById('dropZone');
+    const fileInfo     = document.getElementById('fileInfo');
+    const fileInfoText = document.getElementById('fileInfoText');
+    const recordBtn    = document.getElementById('recordBtn');
+    const recordLabel  = document.getElementById('recordLabel');
+    const recordDot    = document.getElementById('recordDot');
+    const recordTimer  = document.getElementById('recordTimer');
+    const recSecondsEl = document.getElementById('recSeconds');
+    const textInput    = document.getElementById('textInput');
+    const charCount    = document.getElementById('charCount');
+    const generateBtn  = document.getElementById('generateBtn');
+    const loader       = document.getElementById('loader');
+    const loaderMsg    = document.getElementById('loaderMsg');
+    const resultCard   = document.getElementById('resultCard');
+    const audioPlayer  = document.getElementById('audioPlayer');
+    const downloadBtn  = document.getElementById('downloadBtn');
+    const toast        = document.getElementById('toast');
+    const toastMsg     = document.getElementById('toast-msg');
+    const toastIcon    = document.getElementById('toast-icon');
+    const step1        = document.getElementById('step1');
+    const step2        = document.getElementById('step2');
+    const step3        = document.getElementById('step3');
+
+    // ── Toast helper ───────────────────────────────────────────────
+    function showToast(msg, type = 'error') {
+      toast.className = `toast visible ${type}`;
+      toastIcon.textContent = type === 'error' ? '⚠' : 'ℹ';
+      toastMsg.textContent  = msg;
+      if (type !== 'error') setTimeout(hideToast, 4000);
+    }
+    function hideToast() {
+      toast.className = 'toast';
+    }
+
+    // ── Step helpers ───────────────────────────────────────────────
+    function setStep(n) {
+      [step1, step2, step3].forEach((el, i) => {
+        el.className = 'step' + (i + 1 === n ? ' active' : i + 1 < n ? ' done' : '');
+      });
+    }
+
+    // ── Check if generate should be enabled ───────────────────────
+    function refreshGenerateBtn() {
+      generateBtn.disabled = !(uploadedVoicePath && textInput.value.trim());
+    }
+
+    // ── File upload (drag-drop or click) ──────────────────────────
+    voiceFile.addEventListener('change', () => {
+      if (voiceFile.files.length) uploadFile(voiceFile.files[0]);
+    });
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', ()=> dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+    });
+
+    async function uploadFile(file) {
+      hideToast();
+      const allowed = ['audio/wav','audio/mp3','audio/mpeg','audio/ogg','audio/flac','audio/x-wav'];
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!['wav','mp3','ogg','flac'].includes(ext)) {
+        showToast('Unsupported format. Please use WAV, MP3, OGG, or FLAC.');
+        return;
+      }
+
+      showToast('Uploading voice sample …', 'info');
+      const fd = new FormData();
+      fd.append('voice', file);
+
+      try {
+        const res  = await fetch('/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        uploadedVoicePath = data.voice_path;
+        fileInfoText.textContent = `✓  ${file.name}  (${(file.size/1024).toFixed(1)} KB)`;
+        fileInfo.classList.add('visible');
+        hideToast();
+        setStep(2);
+        refreshGenerateBtn();
+      } catch (err) {
+        showToast(`Upload error: ${err.message}`);
+      }
+    }
+
+    // ── Microphone recording ───────────────────────────────────────
+    recordBtn.addEventListener('click', async () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        stopRecording();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+        mediaRecorder   = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+        mediaRecorder.ondataavailable = e => { if (e.data.size) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+          const file = new File([blob], `recording_${Date.now()}.wav`, { type: 'audio/wav' });
+          uploadFile(file);
+          stream.getTracks().forEach(t => t.stop());
+        };
+        mediaRecorder.start();
+        recordBtn.classList.add('recording');
+        recordLabel.textContent = 'Stop recording';
+        recordDot.textContent   = '⏹';
+        recSeconds = 0;
+        recordTimer.style.display = 'inline';
+        recInterval = setInterval(() => {
+          recSeconds++;
+          recSecondsEl.textContent = recSeconds;
+          if (recSeconds >= 30) stopRecording();
+        }, 1000);
+      } catch (err) {
+        showToast('Microphone access denied or unavailable.');
+      }
+    });
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      recordBtn.classList.remove('recording');
+      recordLabel.textContent   = 'Record from mic';
+      recordDot.textContent     = '⏺';
+      recordTimer.style.display = 'none';
+      clearInterval(recInterval);
+    }
+
+    // ── Text input ─────────────────────────────────────────────────
+    textInput.addEventListener('input', () => {
+      const len = textInput.value.length;
+      charCount.textContent = `${len} / 1000`;
+      charCount.className   = `char-count${len > 900 ? ' warn' : ''}`;
+      if (len > 0) setStep(uploadedVoicePath ? 3 : 2);
+      refreshGenerateBtn();
+    });
+
+    // ── Synthesise ─────────────────────────────────────────────────
+    const loadingMessages = [
+      'Analysing voice characteristics …',
+      'Cloning vocal timbre …',
+      'Synthesising speech …',
+      'Applying prosody …',
+      'Finalising audio …',
+    ];
+
+    generateBtn.addEventListener('click', async () => {
+      hideToast();
+      if (!uploadedVoicePath) { showToast('Please upload or record a voice sample first.'); return; }
+      const text = textInput.value.trim();
+      if (!text) { showToast('Please enter some text.'); return; }
+
+      // UI – loading state
+      generateBtn.disabled   = true;
+      resultCard.classList.remove('visible');
+      loader.classList.add('visible');
+
+      let msgIdx = 0;
+      loaderMsg.textContent = loadingMessages[0];
+      const msgInterval = setInterval(() => {
+        msgIdx = (msgIdx + 1) % loadingMessages.length;
+        loaderMsg.textContent = loadingMessages[msgIdx];
+      }, 3500);
+
+      try {
+        const res  = await fetch('/synthesize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, voice_path: uploadedVoicePath }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Synthesis failed');
+
+        // Show result
+        audioPlayer.src         = data.audio_url + '?t=' + Date.now();
+        downloadBtn.href        = data.audio_url;
+        downloadBtn.download    = data.filename;
+        resultCard.classList.add('visible');
+        setTimeout(() => audioPlayer.play().catch(()=>{}), 300);
+
+      } catch (err) {
+        showToast(`Generation failed: ${err.message}`);
+      } finally {
+        clearInterval(msgInterval);
+        loader.classList.remove('visible');
+        generateBtn.disabled = false;
+      }
+    });
+
+    // ── Reset ──────────────────────────────────────────────────────
+    function resetAll() {
+      uploadedVoicePath = null;
+      voiceFile.value   = '';
+      textInput.value   = '';
+      charCount.textContent = '0 / 1000';
+      fileInfo.classList.remove('visible');
+      resultCard.classList.remove('visible');
+      hideToast();
+      setStep(1);
+      refreshGenerateBtn();
+    }
+  </script>
+</body>
+</html>
